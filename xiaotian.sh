@@ -1192,6 +1192,7 @@ print_final() {
   card_close
   printf '\n   %s扫码导入（一条订阅）%s\n\n' "$BOLD$WHITE" "$RESET"
   qr_print "$base"
+  printf '\n   %sNekoBox 提示%s  %s扫码只识别单节点：请用菜单 2 的单节点二维码；订阅请走 分组 → 新建分组 → 订阅 粘贴上方链接%s\n' "$BOLD$WHITE" "$RESET" "$SLATE" "$RESET"
   printf '\n'
 }
 
@@ -1419,6 +1420,7 @@ show_sub() {
   card_close
   printf '\n   %s扫码导入（一条订阅）%s\n\n' "$BOLD$WHITE" "$RESET"
   qr_print "$base"
+  printf '\n   %sNekoBox 提示%s  %s扫码只识别单节点：请用菜单 2 的单节点二维码；订阅请走 分组 → 新建分组 → 订阅 粘贴上方链接%s\n' "$BOLD$WHITE" "$RESET" "$SLATE" "$RESET"
   printf '\n'
 }
 
@@ -1462,6 +1464,7 @@ show_client_urls() {
   card_close
   printf '\n'
   printf '   %s安卓提示%s  %s旧版 Clash for Android 用 -legacy.yaml；新版用 FlClash / Clash Meta for Android（.yaml）；v2rayNG / Surfboard 用 -v2ray.txt；NekoBox / Hiddify / 小火箭 用 .txt\n' "$BOLD$WHITE" "$RESET" "$SLATE"
+  printf '   %sNekoBox 订阅%s  %s分组 → 新建分组 → 订阅 → 粘贴 %s（扫码只认单节点：菜单 2）%s\n' "$BOLD$WHITE" "$RESET" "$SLATE" "$base.txt" "$RESET"
   printf '   %s手机打不开订阅%s  %s先查云厂商安全组是否放行 TCP %s 与节点端口；Hysteria2/TUIC 走 UDP，网络封 UDP 时换 Reality / Trojan%s\n' "$BOLD$WHITE" "$RESET" "$SLATE" "$XT_SUB_PORT" "$RESET"
   printf '\n'
 }
@@ -1484,6 +1487,84 @@ status_full() {
 # ---------------------------------------------------------------------------
 #  管理
 # ---------------------------------------------------------------------------
+manage_menu() {
+  load_env || return 1
+  init_theme
+  local ans c c2 keypair priv pub sid ip
+  while true; do
+    clear_screen
+    banner
+    sect "管理"
+    printf '   %s1%s  重启服务        %s2%s  重新生成凭据（客户端需重新导入）\n' "$MINT" "$RESET" "$MINT" "$RESET"
+    printf '   %s3%s  更换订阅 token  %s4%s  查看各客户端地址\n' "$MINT" "$RESET" "$MINT" "$RESET"
+    printf '   %s5%s  卸载全部        %s0%s  返回\n\n' "$MINT" "$RESET" "$MINT" "$RESET"
+    printf '   %s❯%s 选择: ' "$MINT" "$RESET"
+    read -r ans || return 0
+    case "$ans" in
+      1)
+        clear_screen
+        status_card
+        systemctl restart "$XT_SERVICE" && ok "已重启 ${XT_SERVICE}" || warn "重启失败"
+        pause_enter
+        ;;
+      2)
+        clear_screen
+        printf '   %s确认重新生成全部凭据？旧订阅将失效 (y/N): %s' "$AMBER" "$RESET"
+        read -r c || c=n
+        if [ "$c" = "y" ] || [ "$c" = "Y" ]; then
+          ip=$(detect_ip)
+          [ -n "$ip" ] || ip="$XT_IP"
+          keypair=$("$XT_SB" generate reality-keypair 2>/dev/null)
+          priv=$(printf '%s\n' "$keypair" | awk -F': ' '/PrivateKey/{print $2}')
+          pub=$(printf '%s\n' "$keypair" | awk -F': ' '/PublicKey/{print $2}')
+          sid=$(openssl rand -hex 4)
+          REALITY_PRIV="$priv" REALITY_PUB="$pub" SHORT_ID="$sid" CORE_TAG="${CORE_TAG:-v1.14.9}" \
+            P_SUB="$XT_SUB_PORT" P_VLESS="$P_VLESS" P_HY2="$P_HY2" P_TUIC="$P_TUIC" \
+            P_ANYTLS="$P_ANYTLS" P_TROJAN="$P_TROJAN" P_VMESS="$P_VMESS" P_SS="$P_SS" \
+            python3 "$XT_GEN" init-env "$XT_ENV" "$ip" --force
+          python3 "$XT_GEN" all
+          "$XT_SB" check -c "$XT_CFG" >/dev/null 2>&1 && systemctl restart "$XT_SERVICE"
+          nginx -t >/dev/null 2>&1 && systemctl reload nginx
+          load_env
+          ok "凭据已更新，请重新导入订阅"
+        fi
+        pause_enter
+        ;;
+      3)
+        clear_screen
+        python3 "$XT_GEN" retoken >/dev/null 2>&1
+        "$XT_SB" check -c "$XT_CFG" >/dev/null 2>&1 || true
+        systemctl restart "$XT_SERVICE" >/dev/null 2>&1 || true
+        nginx -t >/dev/null 2>&1 && systemctl reload nginx >/dev/null 2>&1 || true
+        load_env
+        ok "订阅 token 已更换：${CYAN}$(sub_base)${RESET}"
+        pause_enter
+        ;;
+      4) clear_screen; show_client_urls; pause_enter ;;
+      5)
+        clear_screen
+        printf '   %s确认卸载工藤小天脚本全部内容？(y/N): %s' "$AMBER" "$RESET"
+        read -r c2 || c2=n
+        if [ "$c2" = "y" ] || [ "$c2" = "Y" ]; then do_uninstall; exit 0; fi
+        pause_enter
+        ;;
+      0|q|Q) return ;;
+    esac
+  done
+}
+
+do_uninstall() {
+  need_root
+  init_theme
+  systemctl disable --now "$XT_SERVICE" >/dev/null 2>&1 || true
+  rm -f "/etc/systemd/system/${XT_SERVICE}.service"
+  systemctl daemon-reload >/dev/null 2>&1 || true
+  rm -f "$XT_NGINX_CONF"
+  if command -v nginx >/dev/null 2>&1; then nginx -t >/dev/null 2>&1 && systemctl reload nginx >/dev/null 2>&1 || true; fi
+  rm -rf "$XT_HOME" "$XT_WEB" /usr/local/bin/xiaotian /usr/local/bin/xt /usr/local/bin/sing-box /etc/sysctl.d/99-xt.conf
+  ok "已卸载（nginx 保留）"
+}
+
 home_page() {
   init_theme
   local ans
