@@ -50,8 +50,8 @@ bash <(curl -Ls https://gh-proxy.com/https://raw.githubusercontent.com/DangXiaoT
 | v2rayNG / v2rayN | `<订阅>-v2ray.txt` |
 | sing-box 官方 | `<订阅>.json` |
 
-直接填 `http://<服务器IP>:<端口>/sub/<token>` 会按客户端自动分发，订阅文件名显示为 `xiaoTian`。
-节点名称只显示协议名（Reality / Hysteria2 / TUIC / AnyTLS / Trojan / VMess / SS），不含服务器地址；分组为 `自动选择` + `节点选择`。
+直接填 `http://<服务器IP>:<端口>/sub/<token>` 会按客户端自动分发，订阅标题显示为服务器 IP（不含端口）。
+节点名前自动加上按服务器 IP 归属地判定的国旗与国家缩写，如 `🇺🇸 US-Reality`；分组为 `自动选择` + `节点选择`。
 
 ## 工藤小天的AI代充站
 

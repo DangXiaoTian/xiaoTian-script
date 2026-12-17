@@ -283,9 +283,52 @@ RSNI = "www.microsoft.com"
 PROTOS = ["Reality", "Hysteria2", "TUIC", "AnyTLS", "Trojan", "VMess", "SS"]
 
 
+def flag_of(cc):
+    cc = (cc or "").strip().upper()
+    if len(cc) == 2 and cc.isalpha():
+        return "".join(chr(0x1F1E6 + ord(ch) - 65) for ch in cc)
+    return "\U0001F310"
+
+
+def country_of(E):
+    cc = (E.get("COUNTRY") or "").strip().upper()
+    if len(cc) == 2 and cc.isalpha():
+        return cc
+    ip = (E.get("XT_IP") or "").strip()
+    if not ip:
+        return ""
+    urls = ["https://ipinfo.io/%s/country" % ip,
+            "http://ip-api.com/line/%s?fields=countryCode" % ip,
+            "https://api.country.is/%s" % ip]
+    for url in urls:
+        try:
+            out = subprocess.run(["curl", "-s", "--max-time", "8", url],
+                                 capture_output=True, text=True).stdout.strip()
+        except Exception:
+            continue
+        c = ""
+        if out.startswith("{"):
+            try:
+                c = str(json.loads(out).get("country") or "")
+            except Exception:
+                c = ""
+        elif out:
+            c = out.splitlines()[0]
+        c = c.strip().upper()
+        if len(c) == 2 and c.isalpha():
+            E["COUNTRY"] = c
+            try:
+                write_env(E)
+            except Exception:
+                pass
+            return c
+    return ""
+
+
 def node_names(E):
-    # 节点名只用协议名，不带服务器地址
-    return list(PROTOS)
+    # 节点名前缀：国旗 emoji + 国家缩写（如 🇺🇸 US-Reality），不带服务器 IP
+    cc = country_of(E)
+    return [flag_of(cc) + " " + cc + "-" + p if cc else p for p in PROTOS]
 
 
 RULES_DIR = "/var/www/xt/rules"
@@ -397,7 +440,7 @@ def load_env(p=ENV_FILE):
 
 
 def write_env(d, p=ENV_FILE):
-    order = ["XT_IP", "XT_TOKEN", "XT_SUB_PORT", "P_VLESS", "P_HY2", "P_TUIC", "P_ANYTLS",
+    order = ["XT_IP", "COUNTRY", "XT_TOKEN", "XT_SUB_PORT", "P_VLESS", "P_HY2", "P_TUIC", "P_ANYTLS",
              "P_TROJAN", "P_VMESS", "P_SS", "UUID", "UUID_VMESS", "UUID_TUIC", "PASS_HY2",
              "OBFS_HY2", "PASS_TUIC", "PASS_ANYTLS", "PASS_TROJAN", "PASS_SS", "SHORT_ID",
              "WS_PATH", "REALITY_PRIV", "REALITY_PUB", "CORE_TAG"]
@@ -565,7 +608,7 @@ def node_uris(E):
 def yaml_nodes(E, names):
     ip = E["XT_IP"]
     parts = []
-    parts.append("""  - name: %s
+    parts.append("""  - name: "%s"
     type: vless
     server: %s
     port: %s
@@ -580,7 +623,7 @@ def yaml_nodes(E, names):
       public-key: %s
       short-id: "%s"
 """ % (names[0], ip, E["P_VLESS"], E["UUID"], RSNI, E["REALITY_PUB"], E["SHORT_ID"]))
-    parts.append("""  - name: %s
+    parts.append("""  - name: "%s"
     type: hysteria2
     server: %s
     port: %s
@@ -592,7 +635,7 @@ def yaml_nodes(E, names):
     up: "80 Mbps"
     down: "400 Mbps"
 """ % (names[1], ip, E["P_HY2"], E["PASS_HY2"], E["OBFS_HY2"], SNI))
-    parts.append("""  - name: %s
+    parts.append("""  - name: "%s"
     type: tuic
     server: %s
     port: %s
@@ -605,7 +648,7 @@ def yaml_nodes(E, names):
     udp-relay-mode: native
     disable-sni: false
 """ % (names[2], ip, E["P_TUIC"], E["UUID_TUIC"], E["PASS_TUIC"], SNI))
-    parts.append("""  - name: %s
+    parts.append("""  - name: "%s"
     type: anytls
     server: %s
     port: %s
@@ -615,7 +658,7 @@ def yaml_nodes(E, names):
     client-fingerprint: chrome
     udp: true
 """ % (names[3], ip, E["P_ANYTLS"], E["PASS_ANYTLS"], SNI))
-    parts.append("""  - name: %s
+    parts.append("""  - name: "%s"
     type: trojan
     server: %s
     port: %s
@@ -624,7 +667,7 @@ def yaml_nodes(E, names):
     skip-cert-verify: true
     udp: true
 """ % (names[4], ip, E["P_TROJAN"], E["PASS_TROJAN"], SNI))
-    parts.append("""  - name: %s
+    parts.append("""  - name: "%s"
     type: vmess
     server: %s
     port: %s
@@ -641,7 +684,7 @@ def yaml_nodes(E, names):
       headers:
         Host: %s
 """ % (names[5], ip, E["P_VMESS"], E["UUID_VMESS"], SNI, E["WS_PATH"], SNI))
-    parts.append("""  - name: %s
+    parts.append("""  - name: "%s"
     type: ss
     server: %s
     port: %s
@@ -799,45 +842,45 @@ def build_yaml(E, sel_names, legacy=False):
 
 def build_txt(E, basic=False):
     # basic=True：只保留 Xray / v2rayNG / 旧客户端认得的协议（VLESS-Reality / VMess / Trojan / SS）
-    keep = ("Reality", "VMess", "Trojan", "SS")
-    lines = [u for n, u in node_uris(E) if (not basic or n in keep)]
+    keep = ("-Reality", "-VMess", "-Trojan", "-SS")
+    lines = [u for n, u in node_uris(E) if (not basic or n.endswith(keep))]
     return base64.b64encode(("\n".join(lines) + "\n").encode()).decode() + "\n"
 
 
 def sb_node(E, name):
     ip = E["XT_IP"]
-    if name == "Reality":
+    if name.endswith("-Reality"):
         return {"type": "vless", "tag": name, "server": ip, "server_port": int(E["P_VLESS"]),
                 "uuid": E["UUID"], "flow": "xtls-rprx-vision",
                 "tls": {"enabled": True, "server_name": RSNI,
                         "utls": {"enabled": True, "fingerprint": "chrome"},
                         "reality": {"enabled": True, "public_key": E["REALITY_PUB"],
                                     "short_id": E["SHORT_ID"]}}}
-    if name == "Hysteria2":
+    if name.endswith("-Hysteria2"):
         return {"type": "hysteria2", "tag": name, "server": ip, "server_port": int(E["P_HY2"]),
                 "password": E["PASS_HY2"], "obfs": {"type": "salamander", "password": E["OBFS_HY2"]},
                 "tls": {"enabled": True, "server_name": SNI, "insecure": True, "alpn": ["h3"]}}
-    if name == "TUIC":
+    if name.endswith("-TUIC"):
         return {"type": "tuic", "tag": name, "server": ip, "server_port": int(E["P_TUIC"]),
                 "uuid": E["UUID_TUIC"], "password": E["PASS_TUIC"],
                 "congestion_control": "bbr", "udp_relay_mode": "native",
                 "tls": {"enabled": True, "server_name": SNI, "insecure": True, "alpn": ["h3"]}}
-    if name == "AnyTLS":
+    if name.endswith("-AnyTLS"):
         return {"type": "anytls", "tag": name, "server": ip, "server_port": int(E["P_ANYTLS"]),
                 "password": E["PASS_ANYTLS"],
                 "tls": {"enabled": True, "server_name": SNI, "insecure": True,
                         "utls": {"enabled": True, "fingerprint": "chrome"}}}
-    if name == "Trojan":
+    if name.endswith("-Trojan"):
         return {"type": "trojan", "tag": name, "server": ip, "server_port": int(E["P_TROJAN"]),
                 "password": E["PASS_TROJAN"],
                 "tls": {"enabled": True, "server_name": SNI, "insecure": True,
                         "utls": {"enabled": True, "fingerprint": "chrome"}}}
-    if name == "VMess":
+    if name.endswith("-VMess"):
         return {"type": "vmess", "tag": name, "server": ip, "server_port": int(E["P_VMESS"]),
                 "uuid": E["UUID_VMESS"], "security": "auto", "alter_id": 0,
                 "transport": {"type": "ws", "path": E["WS_PATH"], "headers": {"Host": SNI}},
                 "tls": {"enabled": True, "server_name": SNI, "insecure": True}}
-    if name == "SS":
+    if name.endswith("-SS"):
         return {"type": "shadowsocks", "tag": name, "server": ip, "server_port": int(E["P_SS"]),
                 "method": "2022-blake3-aes-128-gcm", "password": E["PASS_SS"]}
     raise KeyError(name)
@@ -872,6 +915,7 @@ def w(path, content, mode=0o644):
 def write_nginx(E):
     tok = E["XT_TOKEN"]
     port = E["XT_SUB_PORT"]
+    ip = E["XT_IP"]
     conf = """# 工藤小天脚本 · 订阅分发（mtime: %s）
 map $http_user_agent $xt_ua_file {
     default "%s.yaml";
@@ -888,7 +932,7 @@ server {
     access_log off;
     location = /sub/%s {
         add_header Cache-Control "no-store" always;
-        add_header Content-Disposition 'attachment; filename="xiaoTian"' always;
+        add_header Content-Disposition 'attachment; filename="%s"' always;
         add_header profile-update-interval "24" always;
         rewrite ^ /sub/$xt_ua_file last;
     }
@@ -897,7 +941,7 @@ server {
         autoindex off;
         default_type text/plain;
         add_header Cache-Control "no-store" always;
-        add_header Content-Disposition 'attachment; filename="xiaoTian"' always;
+        add_header Content-Disposition 'attachment; filename="%s"' always;
         add_header profile-update-interval "24" always;
     }
     location /rules/ {
@@ -911,7 +955,7 @@ server {
         return 200 "xiaoTian Proxy Suite\\n";
     }
 }
-""" % (tok, tok, tok, tok, tok, tok, tok, port, port, tok)
+""" % (tok, tok, tok, tok, tok, tok, tok, port, port, tok, ip, ip)
     w(NGINX_CONF, conf)
 
 
@@ -936,9 +980,9 @@ def cmd_subs(_a):
     w(os.path.join(SUB_DIR, tok + "-v2ray.txt"), build_txt(E, basic=True))
     w(os.path.join(SUB_DIR, tok + ".json"), json.dumps(build_sbjson(E), indent=2, ensure_ascii=False) + "\n")
     w(NODES_TSV, "".join("%s\t%s\n" % (n, u) for n, u in nodes), 0o600)
-    # 清理不属于当前 token 的旧文件（旧 token / 旧版 nodes.html / 旧二维码），避免旧订阅仍可访问
+    # 清理不属于当前 token 的旧文件（旧 token / 旧二维码），避免旧订阅仍可访问
     for _f in os.listdir(SUB_DIR):
-        if not _f.startswith(tok) or _f.endswith(".nodes.html"):
+        if not _f.startswith(tok):
             try:
                 os.remove(os.path.join(SUB_DIR, _f))
             except OSError:
