@@ -214,7 +214,7 @@ detect_ip() {
 port_busy() {
   local p="$1" proto="${2:-tcp}" out=""
   if [ "$proto" = "udp" ]; then
-    out=$(ss -lnup 2>/dev/null | awk 'NR>1{print $5}')
+    out=$(ss -lnup 2>/dev/null | awk 'NR>1{print $4}')
   else
     out=$(ss -lntp 2>/dev/null | awk 'NR>1{print $4}')
   fi
