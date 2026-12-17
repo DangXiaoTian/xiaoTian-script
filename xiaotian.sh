@@ -251,6 +251,16 @@ qr_print() {
   fi
 }
 
+clear_screen() {
+  if [ -t 1 ]; then printf '\033[2J\033[3J\033[H'; else printf '\n'; fi
+}
+
+pause_enter() {
+  printf '\n   %s%s%s ' "$SLATE" "${1:-按回车返回主页面}" "$RESET"
+  read -r _ || true
+  printf '\n'
+}
+
 # ---------------------------------------------------------------------------
 #  生成器（python）安装到 /opt/xt/gen.py
 # ---------------------------------------------------------------------------
@@ -270,8 +280,12 @@ CERT = "/opt/xt/cert/xt.crt"
 KEY = "/opt/xt/cert/xt.key"
 SNI = "www.bing.com"
 RSNI = "www.microsoft.com"
-NAMES = ["xiaoTian-Reality", "xiaoTian-Hysteria2", "xiaoTian-TUIC", "xiaoTian-AnyTLS", "xiaoTian-Trojan", "xiaoTian-VMess", "xiaoTian-SS"]
-LEGACY = ["xiaoTian-Trojan", "xiaoTian-VMess"]
+PROTOS = ["Reality", "Hysteria2", "TUIC", "AnyTLS", "Trojan", "VMess", "SS"]
+
+
+def node_names(E):
+    ip = E["XT_IP"]
+    return ["%s-%s" % (ip, p) for p in PROTOS]
 
 
 RULES_DIR = "/var/www/xt/rules"
@@ -507,42 +521,44 @@ def q(s):
 
 def node_uris(E):
     ip = E["XT_IP"]
+    nm = node_names(E)
+    qn = [urllib.parse.quote(n) for n in nm]
     out = []
-    out.append(("xiaoTian-Reality",
+    out.append((nm[0],
                 "vless://%s@%s:%s?encryption=none&flow=xtls-rprx-vision&security=reality&sni=%s"
-                "&fp=chrome&pbk=%s&sid=%s&type=tcp&headerType=none#xiaoTian-Reality"
-                % (E["UUID"], ip, E["P_VLESS"], RSNI, E["REALITY_PUB"], E["SHORT_ID"])))
-    out.append(("xiaoTian-Hysteria2",
-                "hysteria2://%s@%s:%s/?sni=%s&insecure=1&obfs=salamander&obfs-password=%s#xiaoTian-Hysteria2"
-                % (q(E["PASS_HY2"]), ip, E["P_HY2"], SNI, q(E["OBFS_HY2"]))))
-    out.append(("xiaoTian-TUIC",
+                "&fp=chrome&pbk=%s&sid=%s&type=tcp&headerType=none#%s"
+                % (E["UUID"], ip, E["P_VLESS"], RSNI, E["REALITY_PUB"], E["SHORT_ID"], qn[0])))
+    out.append((nm[1],
+                "hysteria2://%s@%s:%s/?sni=%s&insecure=1&obfs=salamander&obfs-password=%s#%s"
+                % (q(E["PASS_HY2"]), ip, E["P_HY2"], SNI, q(E["OBFS_HY2"]), qn[1])))
+    out.append((nm[2],
                 "tuic://%s:%s@%s:%s?congestion_control=bbr&udp_relay_mode=native&alpn=h3&sni=%s"
-                "&allow_insecure=1&insecure=1#xiaoTian-TUIC"
-                % (E["UUID_TUIC"], q(E["PASS_TUIC"]), ip, E["P_TUIC"], SNI)))
-    out.append(("xiaoTian-AnyTLS",
-                "anytls://%s@%s:%s?security=tls&sni=%s&insecure=1&fp=chrome#xiaoTian-AnyTLS"
-                % (q(E["PASS_ANYTLS"]), ip, E["P_ANYTLS"], SNI)))
-    out.append(("xiaoTian-Trojan",
-                "trojan://%s@%s:%s?security=tls&sni=%s&type=tcp&allowInsecure=1&fp=chrome#xiaoTian-Trojan"
-                % (q(E["PASS_TROJAN"]), ip, E["P_TROJAN"], SNI)))
-    vm = {"v": "2", "ps": "xiaoTian-VMess", "add": ip, "port": str(E["P_VMESS"]), "id": E["UUID_VMESS"],
+                "&allow_insecure=1&insecure=1#%s"
+                % (E["UUID_TUIC"], q(E["PASS_TUIC"]), ip, E["P_TUIC"], SNI, qn[2])))
+    out.append((nm[3],
+                "anytls://%s@%s:%s?security=tls&sni=%s&insecure=1&fp=chrome#%s"
+                % (q(E["PASS_ANYTLS"]), ip, E["P_ANYTLS"], SNI, qn[3])))
+    out.append((nm[4],
+                "trojan://%s@%s:%s?security=tls&sni=%s&type=tcp&allowInsecure=1&fp=chrome#%s"
+                % (q(E["PASS_TROJAN"]), ip, E["P_TROJAN"], SNI, qn[4])))
+    vm = {"v": "2", "ps": nm[5], "add": ip, "port": str(E["P_VMESS"]), "id": E["UUID_VMESS"],
           "aid": "0", "scy": "auto", "net": "ws", "type": "none", "host": SNI,
           "path": E["WS_PATH"], "tls": "tls", "sni": SNI, "alpn": "", "fp": ""}
-    out.append(("xiaoTian-VMess", "vmess://" + base64.b64encode(
+    out.append((nm[5], "vmess://" + base64.b64encode(
         json.dumps(vm, separators=(",", ":")).encode()).decode()))
-    out.append(("xiaoTian-SS",
-                "ss://%s@%s:%s#xiaoTian-SS" % (b64url("2022-blake3-aes-128-gcm:" + E["PASS_SS"]),
-                                         ip, E["P_SS"])))
+    out.append((nm[6],
+                "ss://%s@%s:%s#%s" % (b64url("2022-blake3-aes-128-gcm:" + E["PASS_SS"]),
+                                       ip, E["P_SS"], qn[6])))
     return out
 
 
 # ---------------------------------------------------------------------------
 #  mihomo / Clash 订阅
 # ---------------------------------------------------------------------------
-def yaml_nodes(E):
+def yaml_nodes(E, names):
     ip = E["XT_IP"]
     parts = []
-    parts.append("""  - name: xiaoTian-Reality
+    parts.append("""  - name: %s
     type: vless
     server: %s
     port: %s
@@ -556,8 +572,8 @@ def yaml_nodes(E):
     reality-opts:
       public-key: %s
       short-id: "%s"
-""" % (ip, E["P_VLESS"], E["UUID"], RSNI, E["REALITY_PUB"], E["SHORT_ID"]))
-    parts.append("""  - name: xiaoTian-Hysteria2
+""" % (names[0], ip, E["P_VLESS"], E["UUID"], RSNI, E["REALITY_PUB"], E["SHORT_ID"]))
+    parts.append("""  - name: %s
     type: hysteria2
     server: %s
     port: %s
@@ -568,8 +584,8 @@ def yaml_nodes(E):
     skip-cert-verify: true
     up: "80 Mbps"
     down: "400 Mbps"
-""" % (ip, E["P_HY2"], E["PASS_HY2"], E["OBFS_HY2"], SNI))
-    parts.append("""  - name: xiaoTian-TUIC
+""" % (names[1], ip, E["P_HY2"], E["PASS_HY2"], E["OBFS_HY2"], SNI))
+    parts.append("""  - name: %s
     type: tuic
     server: %s
     port: %s
@@ -581,8 +597,8 @@ def yaml_nodes(E):
     congestion-controller: bbr
     udp-relay-mode: native
     disable-sni: false
-""" % (ip, E["P_TUIC"], E["UUID_TUIC"], E["PASS_TUIC"], SNI))
-    parts.append("""  - name: xiaoTian-AnyTLS
+""" % (names[2], ip, E["P_TUIC"], E["UUID_TUIC"], E["PASS_TUIC"], SNI))
+    parts.append("""  - name: %s
     type: anytls
     server: %s
     port: %s
@@ -591,8 +607,8 @@ def yaml_nodes(E):
     skip-cert-verify: true
     client-fingerprint: chrome
     udp: true
-""" % (ip, E["P_ANYTLS"], E["PASS_ANYTLS"], SNI))
-    parts.append("""  - name: xiaoTian-Trojan
+""" % (names[3], ip, E["P_ANYTLS"], E["PASS_ANYTLS"], SNI))
+    parts.append("""  - name: %s
     type: trojan
     server: %s
     port: %s
@@ -600,8 +616,8 @@ def yaml_nodes(E):
     sni: %s
     skip-cert-verify: true
     udp: true
-""" % (ip, E["P_TROJAN"], E["PASS_TROJAN"], SNI))
-    parts.append("""  - name: xiaoTian-VMess
+""" % (names[4], ip, E["P_TROJAN"], E["PASS_TROJAN"], SNI))
+    parts.append("""  - name: %s
     type: vmess
     server: %s
     port: %s
@@ -617,15 +633,15 @@ def yaml_nodes(E):
       path: %s
       headers:
         Host: %s
-""" % (ip, E["P_VMESS"], E["UUID_VMESS"], SNI, E["WS_PATH"], SNI))
-    parts.append("""  - name: xiaoTian-SS
+""" % (names[5], ip, E["P_VMESS"], E["UUID_VMESS"], SNI, E["WS_PATH"], SNI))
+    parts.append("""  - name: %s
     type: ss
     server: %s
     port: %s
     cipher: 2022-blake3-aes-128-gcm
     password: "%s"
     udp: true
-""" % (ip, E["P_SS"], E["PASS_SS"]))
+""" % (names[6], ip, E["P_SS"], E["PASS_SS"]))
     return parts
 
 
@@ -633,11 +649,11 @@ def _rule_lines(domains, target, indent="  - "):
     return ["%sDOMAIN-SUFFIX,%s,%s" % (indent, d, target) for d in domains]
 
 
-def build_yaml(E, node_names, legacy=False):
+def build_yaml(E, sel_names, legacy=False):
     ip = E["XT_IP"]
     port = E["XT_SUB_PORT"]
     use_rules = (not legacy) and all(os.path.isfile(os.path.join(RULES_DIR, n)) for n in RULE_NAMES)
-    names = list(node_names)
+    names = list(sel_names)
     out = []
     out.append("# 工藤小天脚本 · xiaoTian Proxy Suite · mihomo / Clash 订阅")
     out.append("# 由 xiaotian 自动生成，请勿手工修改")
@@ -701,21 +717,14 @@ def build_yaml(E, node_names, legacy=False):
         out.append("    - 223.5.5.5")
         out.append("")
     out.append("proxies:")
-    all_parts = yaml_nodes(E)
-    for n, p in zip(NAMES, all_parts):
+    all_names = node_names(E)
+    all_parts = yaml_nodes(E, all_names)
+    for n, p in zip(all_names, all_parts):
         if n in names:
             out.append(p.rstrip("\n"))
     out.append("")
     out.append("proxy-groups:")
-    modern_groups = (not legacy)
-    out.append('  - name: "🚀 节点选择"')
-    out.append("    type: select")
-    out.append("    proxies:")
-    out.append('      - "♻️ 自动选择"')
-    for n in names:
-        out.append('      - "%s"' % n)
-    out.append("      - DIRECT")
-    out.append('  - name: "♻️ 自动选择"')
+    out.append('  - name: "自动选择"')
     out.append("    type: url-test")
     out.append('    url: "https://www.gstatic.com/generate_204"')
     out.append("    interval: 300")
@@ -723,32 +732,13 @@ def build_yaml(E, node_names, legacy=False):
     out.append("    proxies:")
     for n in names:
         out.append('      - "%s"' % n)
-    if modern_groups:
-        out.append('  - name: "🤖 AI服务"')
-        out.append("    type: select")
-        out.append("    proxies:")
-        out.append('      - "🚀 节点选择"')
-        out.append('      - "♻️ 自动选择"')
-        for want in ("Reality", "Hysteria2", "TUIC", "AnyTLS"):
-            for n in names:
-                if want in n:
-                    out.append('      - "%s"' % n)
-        out.append("      - DIRECT")
-        out.append('  - name: "🎬 流媒体"')
-        out.append("    type: select")
-        out.append("    proxies:")
-        out.append('      - "🚀 节点选择"')
-        out.append('      - "♻️ 自动选择"')
-        for want in ("Hysteria2", "Reality", "TUIC"):
-            for n in names:
-                if want in n:
-                    out.append('      - "%s"' % n)
-        out.append("      - DIRECT")
-        out.append('  - name: "🛑 广告拦截"')
-        out.append("    type: select")
-        out.append("    proxies:")
-        out.append("      - REJECT")
-        out.append("      - DIRECT")
+    out.append('  - name: "节点选择"')
+    out.append("    type: select")
+    out.append("    proxies:")
+    out.append('      - "自动选择"')
+    for n in names:
+        out.append('      - "%s"' % n)
+    out.append("      - DIRECT")
     out.append("")
     if use_rules:
         out.append("rule-providers:")
@@ -775,14 +765,9 @@ def build_yaml(E, node_names, legacy=False):
         out.append("    interval: 86400")
         out.append("")
     out.append("rules:")
-    if modern_groups:
-        out += _rule_lines(AI_DOMAINS, "🤖 AI服务")
-        out += _rule_lines(STREAM_DOMAINS, "🎬 流媒体")
-        out += _rule_lines(ADS_DOMAINS, "🛑 广告拦截")
-    else:
-        out += _rule_lines(AI_DOMAINS, "🚀 节点选择")
-        out += _rule_lines(STREAM_DOMAINS, "🚀 节点选择")
-        out += _rule_lines(ADS_DOMAINS, "REJECT")
+    out += _rule_lines(AI_DOMAINS, "节点选择")
+    out += _rule_lines(STREAM_DOMAINS, "节点选择")
+    out += _rule_lines(ADS_DOMAINS, "REJECT")
     out.append("  - DOMAIN-SUFFIX,local,DIRECT")
     out.append("  - DOMAIN-SUFFIX,lan,DIRECT")
     if use_rules:
@@ -800,64 +785,65 @@ def build_yaml(E, node_names, legacy=False):
     else:
         out += _rule_lines(CN_DIRECT_EMBED, "DIRECT")
     out.append("  - GEOIP,CN,DIRECT,no-resolve")
-    out.append("  - MATCH,🚀 节点选择")
+    out.append("  - MATCH,节点选择")
     out.append("")
     return "\n".join(out)
 
 
 def build_txt(E, basic=False):
     # basic=True：只保留 Xray / v2rayNG / 旧客户端认得的协议（VLESS-Reality / VMess / Trojan / SS）
-    keep = ("xiaoTian-Reality", "xiaoTian-VMess", "xiaoTian-Trojan", "xiaoTian-SS")
-    lines = [u for n, u in node_uris(E) if (not basic or n in keep)]
+    keep_suffix = ("-Reality", "-VMess", "-Trojan", "-SS")
+    lines = [u for n, u in node_uris(E) if (not basic or n.endswith(keep_suffix))]
     return base64.b64encode(("\n".join(lines) + "\n").encode()).decode() + "\n"
 
 
 def sb_node(E, name):
     ip = E["XT_IP"]
-    if name == "xiaoTian-Reality":
+    if name.endswith("-Reality"):
         return {"type": "vless", "tag": name, "server": ip, "server_port": int(E["P_VLESS"]),
                 "uuid": E["UUID"], "flow": "xtls-rprx-vision",
                 "tls": {"enabled": True, "server_name": RSNI,
                         "utls": {"enabled": True, "fingerprint": "chrome"},
                         "reality": {"enabled": True, "public_key": E["REALITY_PUB"],
                                     "short_id": E["SHORT_ID"]}}}
-    if name == "xiaoTian-Hysteria2":
+    if name.endswith("-Hysteria2"):
         return {"type": "hysteria2", "tag": name, "server": ip, "server_port": int(E["P_HY2"]),
                 "password": E["PASS_HY2"], "obfs": {"type": "salamander", "password": E["OBFS_HY2"]},
                 "tls": {"enabled": True, "server_name": SNI, "insecure": True, "alpn": ["h3"]}}
-    if name == "xiaoTian-TUIC":
+    if name.endswith("-TUIC"):
         return {"type": "tuic", "tag": name, "server": ip, "server_port": int(E["P_TUIC"]),
                 "uuid": E["UUID_TUIC"], "password": E["PASS_TUIC"],
                 "congestion_control": "bbr", "udp_relay_mode": "native",
                 "tls": {"enabled": True, "server_name": SNI, "insecure": True, "alpn": ["h3"]}}
-    if name == "xiaoTian-AnyTLS":
+    if name.endswith("-AnyTLS"):
         return {"type": "anytls", "tag": name, "server": ip, "server_port": int(E["P_ANYTLS"]),
                 "password": E["PASS_ANYTLS"],
                 "tls": {"enabled": True, "server_name": SNI, "insecure": True,
                         "utls": {"enabled": True, "fingerprint": "chrome"}}}
-    if name == "xiaoTian-Trojan":
+    if name.endswith("-Trojan"):
         return {"type": "trojan", "tag": name, "server": ip, "server_port": int(E["P_TROJAN"]),
                 "password": E["PASS_TROJAN"],
                 "tls": {"enabled": True, "server_name": SNI, "insecure": True,
                         "utls": {"enabled": True, "fingerprint": "chrome"}}}
-    if name == "xiaoTian-VMess":
+    if name.endswith("-VMess"):
         return {"type": "vmess", "tag": name, "server": ip, "server_port": int(E["P_VMESS"]),
                 "uuid": E["UUID_VMESS"], "security": "auto", "alter_id": 0,
                 "transport": {"type": "ws", "path": E["WS_PATH"], "headers": {"Host": SNI}},
                 "tls": {"enabled": True, "server_name": SNI, "insecure": True}}
-    if name == "xiaoTian-SS":
+    if name.endswith("-SS"):
         return {"type": "shadowsocks", "tag": name, "server": ip, "server_port": int(E["P_SS"]),
                 "method": "2022-blake3-aes-128-gcm", "password": E["PASS_SS"]}
     raise KeyError(name)
 
 
 def build_sbjson(E):
-    nodes = [sb_node(E, n) for n in NAMES]
+    nm = node_names(E)
+    nodes = [sb_node(E, n) for n in nm]
     return {"log": {"level": "info"},
             "inbounds": [{"type": "mixed", "tag": "mixed-in", "listen": "127.0.0.1", "listen_port": 2080}],
-            "outbounds": [{"type": "selector", "tag": "proxy", "outbounds": ["auto"] + NAMES,
-                           "default": "xiaoTian-Reality"},
-                          {"type": "urltest", "tag": "auto", "outbounds": NAMES,
+            "outbounds": [{"type": "selector", "tag": "proxy", "outbounds": ["auto"] + nm,
+                           "default": nm[0]},
+                          {"type": "urltest", "tag": "auto", "outbounds": nm,
                            "url": "https://www.gstatic.com/generate_204", "interval": "3m"}]
             + nodes + [{"type": "direct", "tag": "direct"}],
             "route": {"final": "proxy", "auto_detect_interface": True}}
@@ -879,6 +865,7 @@ def w(path, content, mode=0o644):
 def write_nginx(E):
     tok = E["XT_TOKEN"]
     port = E["XT_SUB_PORT"]
+    ip = E["XT_IP"]
     conf = """# 工藤小天脚本 · 订阅分发（mtime: %s）
 map $http_user_agent $xt_ua_file {
     default "%s.yaml";
@@ -894,14 +881,18 @@ server {
     server_name _;
     access_log off;
     location = /sub/%s {
-        add_header Cache-Control "no-store";
+        add_header Cache-Control "no-store" always;
+        add_header Content-Disposition 'attachment; filename="%s"' always;
+        add_header profile-update-interval "24" always;
         rewrite ^ /sub/$xt_ua_file last;
     }
     location /sub/ {
         alias /var/www/xt/sub/;
         autoindex off;
         default_type text/plain;
-        add_header Cache-Control "no-store";
+        add_header Cache-Control "no-store" always;
+        add_header Content-Disposition 'attachment; filename="%s"' always;
+        add_header profile-update-interval "24" always;
     }
     location /rules/ {
         alias /var/www/xt/rules/;
@@ -914,7 +905,7 @@ server {
         return 200 "xiaoTian Proxy Suite\\n";
     }
 }
-""" % (tok, tok, tok, tok, tok, tok, tok, port, port, tok)
+""" % (tok, tok, tok, tok, tok, tok, tok, port, port, tok, ip, ip)
     w(NGINX_CONF, conf)
 
 
@@ -931,8 +922,10 @@ def cmd_subs(_a):
     ensure_rules()
     tok = E["XT_TOKEN"]
     nodes = node_uris(E)
-    w(os.path.join(SUB_DIR, tok + ".yaml"), build_yaml(E, NAMES))
-    w(os.path.join(SUB_DIR, tok + "-legacy.yaml"), build_yaml(E, LEGACY, legacy=True))
+    nm = node_names(E)
+    legacy = [nm[4], nm[5]]
+    w(os.path.join(SUB_DIR, tok + ".yaml"), build_yaml(E, nm))
+    w(os.path.join(SUB_DIR, tok + "-legacy.yaml"), build_yaml(E, legacy, legacy=True))
     w(os.path.join(SUB_DIR, tok + ".txt"), build_txt(E))
     w(os.path.join(SUB_DIR, tok + "-v2ray.txt"), build_txt(E, basic=True))
     w(os.path.join(SUB_DIR, tok + ".json"), json.dumps(build_sbjson(E), indent=2, ensure_ascii=False) + "\n")
@@ -1205,6 +1198,7 @@ print_final() {
 do_install() {
   need_root
   init_theme
+  clear_screen
   banner
   detect_pm
   STEP=0
@@ -1257,7 +1251,7 @@ do_install() {
   install_self
 
   print_final
-  if [ "$SPIN_ON" = "1" ] && [ -t 0 ]; then
+  if [ -t 0 ] && [ -t 1 ]; then
     printf '   %s检测 IP 质量 / 流媒体 / AI 解锁？%s  %s[回车 = 开始检测 · n = 跳过]%s ' "$BOLD$WHITE" "$RESET" "$SLATE" "$RESET"
     local yn=""
     read -r yn || yn="n"
@@ -1265,7 +1259,9 @@ do_install() {
     case "$yn" in
       ""|y|Y|yes|YES|是) do_ipcheck ;;
     esac
-    printf '   %s随时输入 %sxiaotian%s%s 打开管理菜单（订阅 / 单节点 / IP 检测）%s\n\n' "$SLATE" "$AMBER" "$SLATE" "$RESET" "$RESET"
+    pause_enter "按回车进入管理菜单"
+    clear_screen
+    menu
   fi
 }
 
@@ -1429,6 +1425,7 @@ show_sub() {
 show_nodes() {
   load_env || die "还没安装，先运行：bash $0 install"
   init_theme
+  sect "单节点二维码"
   local limit="${1:-99}" n=0 name uri
   if [ ! -f "$XT_NODES" ]; then python3 "$XT_GEN" subs >/dev/null 2>&1 || true; fi
   while IFS="$(printf '\t')" read -r name uri; do
@@ -1472,7 +1469,7 @@ show_client_urls() {
 status_full() {
   load_env || die "还没安装，先运行：bash $0 install"
   init_theme
-  banner
+  sect "服务状态"
   status_card
   if systemctl is-active --quiet "$XT_SERVICE" 2>/dev/null; then
     ok "核心服务 ${XT_SERVICE} 正常"
@@ -1487,98 +1484,46 @@ status_full() {
 # ---------------------------------------------------------------------------
 #  管理
 # ---------------------------------------------------------------------------
-manage_menu() {
-  load_env || return 1
-  printf '\n'
-  printf '   %s1%s  重启服务        %s2%s  重新生成凭据（客户端需重新导入）\n' "$MINT" "$RESET" "$MINT" "$RESET"
-  printf '   %s3%s  更换订阅 token  %s4%s  查看各客户端地址\n' "$MINT" "$RESET" "$MINT" "$RESET"
-  printf '   %s5%s  卸载全部        %s0%s  返回\n' "$MINT" "$RESET" "$MINT" "$RESET"
-  printf '\n   %s❯%s 选择: ' "$MINT" "$RESET"
-  local ans; read -r ans || return 0
-  case "$ans" in
-    1)
-      systemctl restart "$XT_SERVICE" && ok "已重启 ${XT_SERVICE}" || warn "重启失败"
-      ;;
-    2)
-      printf '   %s确认重新生成全部凭据？旧订阅将失效 (y/N): %s' "$AMBER" "$RESET"
-      local c; read -r c || c=n
-      if [ "$c" = "y" ] || [ "$c" = "Y" ]; then
-        local ip; ip=$(detect_ip)
-        [ -n "$ip" ] || ip="$XT_IP"
-        keypair=$("$XT_SB" generate reality-keypair 2>/dev/null)
-        priv=$(printf '%s\n' "$keypair" | awk -F': ' '/PrivateKey/{print $2}')
-        pub=$(printf '%s\n' "$keypair" | awk -F': ' '/PublicKey/{print $2}')
-        sid=$(openssl rand -hex 4)
-        REALITY_PRIV="$priv" REALITY_PUB="$pub" SHORT_ID="$sid" CORE_TAG="${CORE_TAG:-v1.14.9}" \
-          P_SUB="$XT_SUB_PORT" P_VLESS="$P_VLESS" P_HY2="$P_HY2" P_TUIC="$P_TUIC" \
-          P_ANYTLS="$P_ANYTLS" P_TROJAN="$P_TROJAN" P_VMESS="$P_VMESS" P_SS="$P_SS" \
-          python3 "$XT_GEN" init-env "$XT_ENV" "$ip" --force
-        python3 "$XT_GEN" all
-        "$XT_SB" check -c "$XT_CFG" >/dev/null 2>&1 && systemctl restart "$XT_SERVICE"
-        nginx -t >/dev/null 2>&1 && systemctl reload nginx
-        ok "凭据已更新，请重新导入订阅"
-      fi
-      ;;
-    3)
-      python3 "$XT_GEN" retoken >/dev/null 2>&1
-      "$XT_SB" check -c "$XT_CFG" >/dev/null 2>&1 || true
-      systemctl restart "$XT_SERVICE" >/dev/null 2>&1 || true
-      nginx -t >/dev/null 2>&1 && systemctl reload nginx >/dev/null 2>&1 || true
-      load_env
-      ok "订阅 token 已更换：${CYAN}$(sub_base)${RESET}"
-      ;;
-    4) show_client_urls ;;
-    5)
-      printf '   %s确认卸载工藤小天脚本全部内容？(y/N): %s' "$AMBER" "$RESET"
-      local c2; read -r c2 || c2=n
-      if [ "$c2" = "y" ] || [ "$c2" = "Y" ]; then do_uninstall; exit 0; fi
-      ;;
-  esac
-}
-
-do_uninstall() {
-  need_root
+manage_home_page() {
   init_theme
-  systemctl disable --now "$XT_SERVICE" >/dev/null 2>&1 || true
-  rm -f "/etc/systemd/system/${XT_SERVICE}.service"
-  systemctl daemon-reload >/dev/null 2>&1 || true
-  rm -f "$XT_NGINX_CONF"
-  if command -v nginx >/dev/null 2>&1; then nginx -t >/dev/null 2>&1 && systemctl reload nginx >/dev/null 2>&1 || true; fi
-  rm -rf "$XT_HOME" "$XT_WEB" /usr/local/bin/xiaotian /usr/local/bin/xt /usr/local/bin/sing-box /etc/sysctl.d/99-xt.conf
-  ok "已卸载（nginx 保留）"
+  local ans
+  while true; do
+    clear_screen
+    banner
+    sect "尚未安装"
+    printf '   %s本机还没有安装 xiaoTian Proxy Suite。%s\n\n' "$SLATE" "$RESET"
+    printf '   %s按 %s回车%s 开始自动安装（约 1–2 分钟）%s\n' "$SLATE" "$BOLD$AMBER" "$RESET$SLATE" "$RESET"
+    printf '   %s输入 %sn%s 退出%s\n\n' "$SLATE" "$AMBER" "$RESET" "$RESET"
+    printf '   %s❯%s ' "$MINT" "$RESET"
+    read -r ans || return 0
+    case "$ans" in
+      "") clear_screen; do_install; return ;;
+      n|N|q|Q) return ;;
+    esac
+  done
 }
 
 menu() {
-  load_env || { do_install; return; }
+  load_env || return 1
   init_theme
+  local ans
   while true; do
-    printf '\n'
+    clear_screen
     banner
     status_card
     printf '\n   %s1%s 订阅二维码     %s2%s 单节点二维码     %s3%s 各客户端地址\n' "$MINT" "$RESET" "$MINT" "$RESET" "$MINT" "$RESET"
-    printf '   %s4%s 服务状态       %s5%s 管理             %s6%s AI 代充站\n' "$MINT" "$RESET" "$MINT" "$RESET" "$MINT" "$RESET"
-    printf '   %s7%s IP 质量检测    %s0%s 退出\n\n' "$MINT" "$RESET" "$MINT" "$RESET"
+    printf '   %s4%s 服务状态       %s5%s 管理             %s6%s IP 质量检测\n' "$MINT" "$RESET" "$MINT" "$RESET" "$MINT" "$RESET"
+    printf '   %s0%s 退出\n\n' "$MINT" "$RESET"
     printf '   %s❯%s 选择: ' "$MINT" "$RESET"
-    local ans; read -r ans || break
+    read -r ans || break
     case "$ans" in
-      1) show_sub ;;
-      2) show_nodes "${NODES_LIMIT:-99}" ;;
-      3) show_client_urls ;;
-      4) status_full ;;
-      5) manage_menu ;;
-      7)
-        do_ipcheck
-        printf '   %s按回车返回菜单%s' "$SLATE" "$RESET"
-        read -r _ || true
-        ;;
-      6)
-        printf '\n   %s✦ 工藤小天的AI代充站 ✦%s\n' "$BOLD$VIOLET" "$RESET"
-        row "网址" "${CYAN}https://gongteng.cc${RESET}"
-        row "业务" "Claude · ChatGPT · Netflix · 谷歌全家桶"
-        printf '\n'
-        ;;
+      1) clear_screen; show_sub; pause_enter ;;
+      2) clear_screen; show_nodes "${NODES_LIMIT:-99}"; pause_enter ;;
+      3) clear_screen; show_client_urls; pause_enter ;;
+      4) clear_screen; status_full; pause_enter ;;
+      5) clear_screen; manage_menu ;;
+      6) clear_screen; do_ipcheck; printf '\n'; pause_enter ;;
       0|q|Q) break ;;
-      *) warn "无效选项" ;;
     esac
   done
 }
@@ -1587,7 +1532,7 @@ usage() {
   cat <<EOF
 工藤小天脚本 · xiaoTian Proxy Suite（命令：xiaotian，简写 xt）
 
-  xiaotian              打开管理菜单（未安装则自动安装）
+  xiaotian              打开管理菜单（未安装时显示首页，回车后安装）
   xiaotian install      全自动安装（零输入）
   xiaotian status       状态
   xiaotian sub          订阅地址 + 二维码
@@ -1629,7 +1574,7 @@ main() {
   sub="${args[0]:-}"
   init_theme
   case "$sub" in
-    "") if is_installed; then menu; else do_install; fi ;;
+    "") if is_installed; then menu; else home_page; fi ;;
     install|i) do_install ;;
     status) status_full ;;
     sub|qr|suburl|links) show_sub ;;

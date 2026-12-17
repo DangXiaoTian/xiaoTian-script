@@ -34,9 +34,11 @@ bash <(curl -Ls https://gh-proxy.com/https://raw.githubusercontent.com/DangXiaoT
 
 ```
 1 订阅二维码      2 单节点二维码    3 各客户端地址
-4 服务状态        5 管理            6 AI 代充站
-7 IP 质量检测     0 退出
+4 服务状态        5 管理            6 IP 质量检测
+0 退出
 ```
+
+节点名 = `服务器IP-协议`（如 `216.167.115.110-Reality`）；订阅导入后文件名显示为服务器 IP；分组默认「自动选择 → 节点选择」。
 
 常用命令：`xiaotian status` · `xiaotian sub` · `xiaotian nodes` · `xiaotian urls` · `xiaotian ip` · `xiaotian uninstall`
 
