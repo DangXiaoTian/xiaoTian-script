@@ -5,7 +5,7 @@
 #  VLESS-Reality / Hysteria2 / TUIC v5 / AnyTLS / Trojan / VMess-WS-TLS / SS-2022
 #  用法：bash xiaotian.sh            管理菜单
 #        bash xiaotian.sh install    全自动安装（零输入）
-#        bash xiaotian.sh status|sub|nodes|site|uninstall
+#        bash xiaotian.sh status|sub|nodes|ip|uninstall
 # ============================================================================
 XT_HOME="/opt/xt"
 XT_ENV="$XT_HOME/xt.env"
@@ -18,8 +18,6 @@ XT_NODES="$XT_HOME/nodes.tsv"
 XT_SERVICE="xt-box"
 XT_SB="/usr/local/bin/sing-box"
 XT_NGINX_CONF="/etc/nginx/conf.d/xt-proxy.conf"
-XT_SITE_DIR="$XT_HOME/site"
-XT_SITE_CONF="/etc/nginx/conf.d/xt-site.conf"
 COLOR_MODE="${XIAOTIAN_COLOR:-${XT_COLOR:-auto}}"
 STEP=0
 STEP_TOTAL=6
@@ -96,19 +94,14 @@ grad_rule() {
 }
 
 banner() {
-  local -a L=(x i a o T i a n)
-  local -a C=("$MINT" "$CYAN" "$BLUE" "$VIOLET" "$AMBER" "$VIOLET" "$PINK" "$ROSE")
-  local i sep
-  printf '\n   '
-  for i in "${!L[@]}"; do printf '%s / \\%s' "${C[$i]}" "$RESET"; done
-  printf '\n   %s(%s' "$SLATE" "$RESET"
-  for i in "${!L[@]}"; do
-    sep='|'; [ "$i" -eq 7 ] && sep=')'
-    printf ' %s%s%s %s%s%s' "${C[$i]}" "${L[$i]}" "$RESET" "$SLATE" "$sep" "$RESET"
-  done
-  printf '\n   '
-  for i in "${!L[@]}"; do printf '%s \\_/%s' "${C[$i]}" "$RESET"; done
-  printf '\n\n'
+  printf '\n'
+  printf '   %s%s%s\n' "$MINT"   "██╗  ██╗██╗ █████╗  ██████╗ ████████╗██╗ █████╗ ███╗   ██╗" "$RESET"
+  printf '   %s%s%s\n' "$CYAN"   "╚██╗██╔╝██║██╔══██╗██╔═══██╗╚══██╔══╝██║██╔══██╗████╗  ██║" "$RESET"
+  printf '   %s%s%s\n' "$VIOLET" " ╚███╔╝ ██║███████║██║   ██║   ██║   ██║███████║██╔██╗ ██║" "$RESET"
+  printf '   %s%s%s\n' "$BLUE"   " ██╔██╗ ██║██╔══██║██║   ██║   ██║   ██║██╔══██║██║╚██╗██║" "$RESET"
+  printf '   %s%s%s\n' "$AMBER"  "██╔╝ ██╗██║██║  ██║╚██████╔╝   ██║   ██║██║  ██║██║ ╚████║" "$RESET"
+  printf '   %s%s%s\n' "$PINK"   "╚═╝  ╚═╝╚═╝╚═╝  ╚═╝ ╚═════╝    ╚═╝   ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝" "$RESET"
+  printf '\n'
   printf '   %s%s工藤小天%s  %s·%s  %sxiaoTian Proxy Suite%s\n' "$BOLD" "$WHITE" "$RESET" "$SLATE" "$RESET" "$SLATE" "$RESET"
   printf '   %s%s%s  %sฅ^•ﻌ•^ฅ%s\n' "$WHITE" "sing-box 多协议 · 一条订阅" "$RESET" "${DIM}${PINK}" "$RESET"
   printf '   %sVLESS-Reality / Hysteria2 / TUIC / AnyTLS%s\n' "$SLATE" "$RESET"
@@ -262,7 +255,7 @@ qr_print() {
 #  生成器（python）安装到 /opt/xt/gen.py
 # ---------------------------------------------------------------------------
 write_gen() {
-  mkdir -p "$XT_HOME" "$XT_SUB_DIR" "$XT_CERT_DIR" "$XT_HOME/site" "$XT_WEB"
+  mkdir -p "$XT_HOME" "$XT_SUB_DIR" "$XT_CERT_DIR" "$XT_WEB"
   cat >"$XT_GEN" <<'PYEOF'
 #!/usr/bin/env python3
 # 工藤小天脚本 · 配置 / 订阅生成器
@@ -275,7 +268,6 @@ NGINX_CONF = "/etc/nginx/conf.d/xt-proxy.conf"
 NODES_TSV = "/opt/xt/nodes.tsv"
 CERT = "/opt/xt/cert/xt.crt"
 KEY = "/opt/xt/cert/xt.key"
-SITE_SRC = "/opt/xt/site"
 SNI = "www.bing.com"
 RSNI = "www.microsoft.com"
 NAMES = ["xiaoTian-Reality", "xiaoTian-Hysteria2", "xiaoTian-TUIC", "xiaoTian-AnyTLS", "xiaoTian-Trojan", "xiaoTian-VMess", "xiaoTian-SS"]
@@ -298,7 +290,7 @@ def write_env(d, p=ENV_FILE):
     order = ["XT_IP", "XT_TOKEN", "XT_SUB_PORT", "P_VLESS", "P_HY2", "P_TUIC", "P_ANYTLS",
              "P_TROJAN", "P_VMESS", "P_SS", "UUID", "UUID_VMESS", "UUID_TUIC", "PASS_HY2",
              "OBFS_HY2", "PASS_TUIC", "PASS_ANYTLS", "PASS_TROJAN", "PASS_SS", "SHORT_ID",
-             "WS_PATH", "REALITY_PRIV", "REALITY_PUB", "CORE_TAG", "SITE_DOMAIN", "SITE_PROXY"]
+             "WS_PATH", "REALITY_PRIV", "REALITY_PUB", "CORE_TAG"]
     os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, "w", encoding="utf-8") as f:
         f.write("# 工藤小天脚本 · 凭据与端口（勿泄露）\n")
@@ -344,8 +336,6 @@ def cmd_init_env(a):
         "REALITY_PRIV": os.environ.get("REALITY_PRIV", ""),
         "REALITY_PUB": os.environ.get("REALITY_PUB", ""),
         "CORE_TAG": os.environ.get("CORE_TAG", "v1.14.9"),
-        "SITE_DOMAIN": "",
-        "SITE_PROXY": "",
     }
     write_env(e, path)
     os.makedirs(SUB_DIR, exist_ok=True)
@@ -705,69 +695,6 @@ server {
     w(NGINX_CONF, conf)
 
 
-def build_nodes_html(E, nodes):
-    tok = E["XT_TOKEN"]
-    base = "http://%s:%s/sub" % (E["XT_IP"], E["XT_SUB_PORT"])
-    cards = []
-    for i, (name, uri) in enumerate(nodes):
-        img = "%s-qr-%d.png" % (tok, i)
-        cards.append(
-            '<div class="card"><div class="name">%s</div>'
-            '<img src="%s" alt="qr"><div class="uri"><a href="%s">%s</a></div></div>'
-            % (name, img, uri.replace("&", "&amp;"), _short(uri)))
-    subs = [
-        ("一条订阅（自动识别客户端）", base + "/" + tok),
-        ("Clash / mihomo", base + "/" + tok + ".yaml"),
-        ("Clash 旧内核", base + "/" + tok + "-legacy.yaml"),
-        ("小火箭 / NekoBox / Hiddify", base + "/" + tok + ".txt"),
-        ("v2rayNG / v2rayN（Xray 内核）", base + "/" + tok + "-v2ray.txt"),
-        ("sing-box 官方", base + "/" + tok + ".json"),
-    ]
-    rows = "".join('<li><b>%s</b><br><a href="%s">%s</a></li>' % (t, u.replace("&", "&amp;"), u) for t, u in subs)
-    html = """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>工藤小天脚本 · 订阅</title>
-<style>
-*{box-sizing:border-box}
-:root{color-scheme:dark}
-body{margin:0;color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
-background:radial-gradient(900px 480px at 12% 0%,#3b1d8f 0%,transparent 60%),
-radial-gradient(760px 480px at 92% 100%,#701a75 0%,transparent 55%),#080b16}
-.wrap{max-width:980px;margin:0 auto;padding:26px 18px 44px}
-.ad{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
-padding:12px 18px;margin:0 0 22px;border-radius:16px;
-background:linear-gradient(90deg,#6d28d9,#9333ea 45%,#c026d3);
-box-shadow:0 12px 34px rgba(168,85,247,.45);font-weight:700;font-size:14px;color:#fff}
-.ad a{color:#fff;text-decoration:none;padding:6px 16px;border-radius:999px;background:rgba(255,255,255,.18);font-size:13px}
-h1{font-size:24px;margin:0 0 4px;background:linear-gradient(90deg,#f3e8ff,#c084fc 40%,#f0abfc 75%,#fde68a);
--webkit-background-clip:text;background-clip:text;color:transparent}
-.sub{color:#a5b4fc;font-size:13px;margin-bottom:20px}
-h2{font-size:15px;color:#d8b4fe;margin:26px 0 10px;letter-spacing:.5px}
-ul{list-style:none;padding:0;margin:0}
-li{background:rgba(30,27,75,.55);border:1px solid rgba(167,139,250,.22);border-radius:12px;
-padding:10px 14px;margin-bottom:8px;font-size:13px;word-break:break-all;color:#c7d2fe}
-a{color:#93c5fd;text-decoration:none}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
-.card{background:rgba(30,27,75,.55);border:1px solid rgba(167,139,250,.22);border-radius:16px;padding:14px;text-align:center}
-.name{color:#fde68a;font-weight:700;margin-bottom:8px}
-.card img{width:150px;height:150px;border-radius:10px;background:#fff;padding:6px}
-.uri{font-size:11px;color:#a5b4fc;margin-top:8px;word-break:break-all}
-</style></head><body><div class="wrap">
-<div class="ad"><span>✦ 工藤小天的AI代充站 ✦</span><a href="https://gongteng.cc">gongteng.cc →</a></div>
-<h1>工藤小天脚本 · 订阅中心</h1>
-<div class="sub">sing-box 多协议 · 一条订阅 · 扫码即用 · ฅ^•ﻌ•^ฅ</div>
-<h2>订阅地址</h2><ul>__ROWS__</ul>
-<h2>单节点（链接 / 二维码）</h2><div class="grid">__CARDS__</div>
-</div></body></html>
-""".replace("__ROWS__", rows).replace("__CARDS__", "".join(cards))
-    return html
-
-
-def _short(s, n=54):
-    s = s.replace("<", "&lt;").replace(">", "&gt;")
-    return s if len(s) <= n else s[:n] + "…"
-
-
 def make_qr_png(path, text):
     try:
         subprocess.run(["qrencode", "-s", "5", "-m", "2", "-o", path, text],
@@ -788,14 +715,13 @@ def cmd_subs(_a):
     w(NODES_TSV, "".join("%s\t%s\n" % (n, u) for n, u in nodes), 0o600)
     # 清理不属于当前 token 的旧文件（旧 token / 旧版 nodes.html / 旧二维码），避免旧订阅仍可访问
     for _f in os.listdir(SUB_DIR):
-        if not _f.startswith(tok):
+        if not _f.startswith(tok) or _f.endswith(".nodes.html"):
             try:
                 os.remove(os.path.join(SUB_DIR, _f))
             except OSError:
                 pass
     for i, (_, uri) in enumerate(nodes):
         make_qr_png(os.path.join(SUB_DIR, "%s-qr-%d.png" % (tok, i)), uri)
-    w(os.path.join(SUB_DIR, tok + ".nodes.html"), build_nodes_html(E, nodes))
     base = "http://%s:%s/sub" % (E["XT_IP"], E["XT_SUB_PORT"])
     w(os.path.join(SUB_DIR, tok + ".urls.txt"),
       "一条订阅 %s/%s\n" % (base, tok)
@@ -803,8 +729,7 @@ def cmd_subs(_a):
       + "Clash旧内核 %s/%s-legacy.yaml\n" % (base, tok)
       + "小火箭/NekoBox/Hiddify %s/%s.txt\n" % (base, tok)
       + "v2rayNG/v2rayN %s/%s-v2ray.txt\n" % (base, tok)
-      + "sing-box %s/%s.json\n" % (base, tok)
-      + "单节点页面 %s/%s.nodes.html\n" % (base, tok))
+      + "sing-box %s/%s.json\n" % (base, tok))
     write_nginx(E)
 
 
@@ -1104,7 +1029,6 @@ do_install() {
   step "验证"
   local base; base=$(sub_base)
   spin "校验订阅服务与端口" verify_all "$base" || die "订阅服务自检未通过（$base）"
-  inst_site_default
 
   install_self
 
@@ -1118,48 +1042,6 @@ do_install() {
       ""|y|Y|yes|YES|是) do_ipcheck ;;
     esac
     printf '   %s随时输入 %sxiaotian%s%s 打开管理菜单（订阅 / 单节点 / IP 检测）%s\n\n' "$SLATE" "$AMBER" "$SLATE" "$RESET" "$RESET"
-  fi
-}
-
-# 首次安装时生成 AI 代充站占位页（若尚未部署站点）
-inst_site_default() {
-  mkdir -p "$XT_SITE_DIR"
-  if [ ! -f "$XT_SITE_DIR/index.html" ]; then
-    cat >"$XT_SITE_DIR/index.html" <<'EOF'
-<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>工藤小天的AI代充站</title>
-<style>
-*{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;
-background:radial-gradient(900px 540px at 16% 6%,#4c1d95 0%,transparent 62%),
-radial-gradient(820px 540px at 88% 94%,#86198f 0%,transparent 58%),#070b16;
-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
-.card{max-width:600px;width:100%;padding:46px 38px;border-radius:26px;text-align:center;
-background:linear-gradient(160deg,rgba(109,40,217,.60),rgba(76,29,149,.50));
-border:1px solid rgba(216,180,254,.45);
-box-shadow:0 30px 90px rgba(88,28,135,.60),0 0 0 1px rgba(192,132,252,.18) inset}
-.badge{display:inline-block;padding:7px 18px;border-radius:999px;font-size:13px;font-weight:700;letter-spacing:.5px;
-color:#fff;background:linear-gradient(90deg,#7c3aed,#c026d3);box-shadow:0 8px 24px rgba(168,85,247,.50)}
-h1{font-size:32px;margin:20px 0 8px;background:linear-gradient(90deg,#f3e8ff,#c084fc 38%,#f0abfc 72%,#fde68a);
--webkit-background-clip:text;background-clip:text;color:transparent}
-p{color:#e4dcff;line-height:1.85;margin:8px 0;font-size:15px}
-a.btn{display:inline-block;margin-top:26px;padding:14px 34px;border-radius:999px;text-decoration:none;
-color:#fff;font-weight:800;letter-spacing:.5px;background:linear-gradient(90deg,#7c3aed,#a855f7,#d946ef);
-box-shadow:0 14px 34px rgba(168,85,247,.55);transition:transform .15s,box-shadow .15s}
-a.btn:hover{transform:translateY(-2px);box-shadow:0 18px 40px rgba(192,132,252,.70)}
-small{display:block;margin-top:20px;color:#c4b5fd;font-size:12px;letter-spacing:.4px}
-</style></head>
-<body><div class="card">
-<span class="badge">✦ 工藤小天的AI代充站 ✦</span>
-<h1>工藤小天的AI代充站</h1>
-<p>Claude · ChatGPT · Netflix · 谷歌全家桶</p>
-<p>站点正在装修中，很快见面 ฅ^•ﻌ•^ฅ</p>
-<a class="btn" href="https://gongteng.cc">前往 工藤小天的AI代充站 →</a>
-<small>gongteng.cc · by 工藤小天</small>
-</div></body></html>
-EOF
   fi
 }
 
@@ -1287,7 +1169,7 @@ do_ipcheck() {
 # ---------------------------------------------------------------------------
 status_card() {
   load_env || return 1
-  local st core up since now dur site="未部署"
+  local st core since now dur
   if systemctl is-active --quiet "$XT_SERVICE" 2>/dev/null; then st="${GREEN}● 运行中${RESET}"; else st="${RED}● 已停止${RESET}"; fi
   core=$("$XT_SB" version 2>/dev/null | head -n 1 | awk '{print $3}')
   since=$(systemctl show -p ActiveEnterTimestamp --value "$XT_SERVICE" 2>/dev/null)
@@ -1296,13 +1178,11 @@ status_card() {
     now=$(date +%s)
     if [ "$s" -gt 0 ]; then dur=$(((now - s) / 3600))"h "$(((now - s) % 3600 / 60))"m"; fi
   fi
-  if [ -f "$XT_SITE_CONF" ] && [ -n "${SITE_DOMAIN:-}" ]; then site="$SITE_DOMAIN"; fi
   printf '\n'
   row "服务器" "${BOLD}$XT_IP${RESET}"
   row "核心"   "sing-box ${core:-?}   $st   ${DIM}${dur:-0h 0m}${RESET}"
   row "协议"   "VLESS-Reality · Hysteria2 · TUIC · AnyTLS · Trojan · VMess · SS"
   row "端口"   "${SLATE}${P_VLESS}/tcp  ${P_HY2}/udp  ${P_TUIC}/udp  ${P_ANYTLS}  ${P_TROJAN}  ${P_VMESS}  ${P_SS}${RESET}"
-  row "站点"   "$site"
   row "订阅"   "${CYAN}http://$XT_IP:$XT_SUB_PORT/sub/$XT_TOKEN${RESET}"
 }
 
@@ -1380,145 +1260,6 @@ status_full() {
   row "监听" "${nup} 个端口在听"
 }
 
-site_status_line() {
-  if [ -n "${SITE_DOMAIN:-}" ]; then
-    printf '%s  http://%s%s%s' "$GREEN" "$SITE_DOMAIN" "$RESET" ""
-  else
-    printf '%s' "未绑定域名"
-  fi
-}
-
-# ---------------------------------------------------------------------------
-#  AI 代充站（静态站点）：xt site <domain> [--tls]
-# ---------------------------------------------------------------------------
-do_site() {
-  load_env || die "还没安装，先运行：bash $0 install"
-  init_theme
-  local domain="" tls=0 proxy="" a
-  while [ $# -gt 0 ]; do
-    a="$1"
-    case "$a" in
-      --tls) tls=1 ;;
-      --proxy) shift; proxy="${1:-}" ;;
-      --proxy=*) proxy="${a#--proxy=}" ;;
-      --*) ;;
-      *) domain="$a" ;;
-    esac
-    shift
-  done
-  [ -n "$domain" ] || die "用法：xiaotian site <域名> [--tls] [--proxy 127.0.0.1:3000]"
-  domain=${domain#http://}; domain=${domain#https://}; domain=${domain%%/*}
-  if [ -n "$proxy" ] && ! printf '%s' "$proxy" | grep -qE '^[A-Za-z0-9._:-]+$'; then
-    die "--proxy 地址格式应为 host:port（例：127.0.0.1:3000）"
-  fi
-  mkdir -p "$XT_SITE_DIR" /var/www/xt/acme
-  if [ -z "$proxy" ] && [ ! -f "$XT_SITE_DIR/index.html" ]; then inst_site_default; fi
-
-  write_site_nginx "$domain" 0 "$proxy"
-  nginx -t >/dev/null 2>&1 || { bad "nginx 配置校验失败"; exit 1; }
-  systemctl reload nginx >/dev/null 2>&1 || systemctl restart nginx >/dev/null 2>&1 || true
-
-  if [ "$tls" = "1" ]; then
-    issue_tls "$domain" && write_site_nginx "$domain" 1 "$proxy" && { nginx -t >/dev/null 2>&1 && systemctl reload nginx >/dev/null 2>&1 || true; }
-  fi
-
-  python3 - "$XT_ENV" "$domain" "$proxy" <<'PY'
-import sys
-p, d, x = sys.argv[1], sys.argv[2], sys.argv[3]
-lines = open(p).read().splitlines()
-have_p = False
-out = []
-for l in lines:
-    if l.startswith("SITE_DOMAIN="):
-        l = "SITE_DOMAIN=" + d
-    elif l.startswith("SITE_PROXY="):
-        l = "SITE_PROXY=" + x
-        have_p = True
-    out.append(l)
-if not have_p:
-    out.append("SITE_PROXY=" + x)
-open(p, "w").write("\n".join(out) + "\n")
-PY
-  load_env
-  printf '\n'
-  local scheme="http"
-  if [ "$tls" = "1" ] && [ -f "/opt/xt/cert/site.crt" ]; then scheme="https"; fi
-  if [ -n "$proxy" ]; then
-    ok "站点已部署：${CYAN}${scheme}://${domain}${RESET}  →  反代 ${SLATE}http://${proxy}${RESET}"
-  else
-    ok "站点已部署：${CYAN}${scheme}://${domain}${RESET}  →  ${SLATE}${XT_SITE_DIR}${RESET}"
-    row "目录" "$XT_SITE_DIR   （把站点文件放这里，nginx 直接托）"
-  fi
-  if [ "$tls" = "0" ]; then
-    printf '   %s▲%s  需要 HTTPS 时：%sxiaotian site %s --tls%s（自动用 acme.sh 签证书）\n' "$AMBER" "$RESET" "$AMBER" "$domain" "$RESET"
-  fi
-  printf '\n'
-}
-
-write_site_nginx() {
-  local domain="$1" https="$2" proxy="${3:-}"
-  local body
-  if [ -n "$proxy" ]; then
-    body="    location / {
-        proxy_pass http://${proxy};
-        proxy_http_version 1.1;
-        proxy_set_header Host \$host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
-        proxy_set_header Upgrade \$http_upgrade;
-        proxy_set_header Connection \"upgrade\";
-    }"
-  else
-    body="    root ${XT_SITE_DIR};
-    index index.html;
-    location / { try_files \$uri \$uri/ =404; }"
-  fi
-  if [ "$https" = "1" ] && [ -f "/opt/xt/cert/site.crt" ]; then
-    cat >"$XT_SITE_CONF" <<EOF
-server {
-    listen 80;
-    listen [::]:80;
-    server_name ${domain};
-    location ^~ /.well-known/acme-challenge/ { root /var/www/xt/acme; }
-    location / { return 301 https://\$host\$request_uri; }
-}
-server {
-    listen 443 ssl http2;
-    listen [::]:443 ssl http2;
-    server_name ${domain};
-    ssl_certificate /opt/xt/cert/site.crt;
-    ssl_certificate_key /opt/xt/cert/site.key;
-${body}
-    location ^~ /.well-known/acme-challenge/ { root /var/www/xt/acme; }
-}
-EOF
-  else
-    cat >"$XT_SITE_CONF" <<EOF
-server {
-    listen 80;
-    listen [::]:80;
-    server_name ${domain};
-    location ^~ /.well-known/acme-challenge/ { root /var/www/xt/acme; }
-${body}
-}
-EOF
-  fi
-}
-
-issue_tls() {
-  local domain="$1"
-  local acme="$HOME/.acme.sh/acme.sh"
-  if [ ! -x "$acme" ]; then
-    curl -fsSL --max-time 60 https://get.acme.sh > /tmp/acme-install.sh 2>/dev/null || { warn "acme.sh 下载失败，先用 HTTP"; return 1; }
-    sh /tmp/acme-install.sh email=admin@${domain} >/dev/null 2>&1 || { warn "acme.sh 安装失败，先用 HTTP"; return 1; }
-  fi
-  "$acme" --server letsencrypt --issue -d "$domain" --webroot /var/www/xt/acme >/dev/null 2>&1 || { warn "证书签发失败（域名未解析到本机 / 80 端口被墙？），先用 HTTP"; return 1; }
-  "$acme" --install-cert -d "$domain" --fullchain-file /opt/xt/cert/site.crt --key-file /opt/xt/cert/site.key >/dev/null 2>&1 || { warn "证书安装失败"; return 1; }
-  chmod 600 /opt/xt/cert/site.key
-  return 0
-}
-
 # ---------------------------------------------------------------------------
 #  管理
 # ---------------------------------------------------------------------------
@@ -1577,7 +1318,7 @@ do_uninstall() {
   systemctl disable --now "$XT_SERVICE" >/dev/null 2>&1 || true
   rm -f "/etc/systemd/system/${XT_SERVICE}.service"
   systemctl daemon-reload >/dev/null 2>&1 || true
-  rm -f "$XT_NGINX_CONF" "$XT_SITE_CONF"
+  rm -f "$XT_NGINX_CONF"
   if command -v nginx >/dev/null 2>&1; then nginx -t >/dev/null 2>&1 && systemctl reload nginx >/dev/null 2>&1 || true; fi
   rm -rf "$XT_HOME" "$XT_WEB" /usr/local/bin/xiaotian /usr/local/bin/xt /usr/local/bin/sing-box /etc/sysctl.d/99-xt.conf
   ok "已卸载（nginx 保留）"
@@ -1607,13 +1348,9 @@ menu() {
         read -r _ || true
         ;;
       6)
-        printf '\n   %s工藤小天的AI代充站%s · gongteng.cc\n' "$BOLD$WHITE" "$RESET"
-        row "站点目录" "$XT_SITE_DIR   （放 index.html 等文件）"
-        if [ -n "${SITE_PROXY:-}" ]; then
-          row "反向代理" "http://${SITE_PROXY}"
-        fi
-        row "部署命令" "xiaotian site <域名> [--tls] [--proxy host:port]   （域名解析到 $XT_IP 后执行）"
-        row "当前域名" "$(site_status_line)"
+        printf '\n   %s✦ 工藤小天的AI代充站 ✦%s\n' "$BOLD$VIOLET" "$RESET"
+        row "网址" "${CYAN}https://gongteng.cc${RESET}"
+        row "业务" "Claude · ChatGPT · Netflix · 谷歌全家桶"
         printf '\n'
         ;;
       0|q|Q) break ;;
@@ -1633,7 +1370,6 @@ usage() {
   xiaotian nodes [N]    单节点链接 + 二维码（可限制前 N 个）
   xiaotian urls         各客户端订阅地址（含安卓说明）
   xiaotian ip           检测 IP 质量 / 流媒体 / AI 解锁
-  xiaotian site <域名> [--tls] [--proxy host:port]   部署工藤小天的AI代充站（静态目录，或反代本机端口）
   xiaotian restart      重启核心
   xiaotian uninstall    卸载
 
@@ -1676,7 +1412,6 @@ main() {
     nodes) show_nodes "${args[1]:-99}" ;;
     urls|clients) show_client_urls ;;
     ip|check|ipcheck) do_ipcheck ;;
-    site) do_site "${args[@]:1}" ;;
     restart) need_root; systemctl restart "$XT_SERVICE" && ok "已重启" ;;
     uninstall) do_uninstall ;;
     menu) menu ;;
