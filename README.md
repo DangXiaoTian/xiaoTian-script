@@ -38,8 +38,6 @@ bash <(curl -Ls https://gh-proxy.com/https://raw.githubusercontent.com/DangXiaoT
 0 退出
 ```
 
-节点名 = `服务器IP-协议`（如 `216.167.115.110-Reality`）；订阅导入后文件名显示为服务器 IP；分组默认「自动选择 → 节点选择」。
-
 常用命令：`xiaotian status` · `xiaotian sub` · `xiaotian nodes` · `xiaotian urls` · `xiaotian ip` · `xiaotian uninstall`
 
 ## 客户端
@@ -52,7 +50,8 @@ bash <(curl -Ls https://gh-proxy.com/https://raw.githubusercontent.com/DangXiaoT
 | v2rayNG / v2rayN | `<订阅>-v2ray.txt` |
 | sing-box 官方 | `<订阅>.json` |
 
-直接填 `http://<IP>:8080/sub/<token>` 会按客户端自动分发。
+直接填 `http://<服务器IP>:<端口>/sub/<token>` 会按客户端自动分发，订阅文件名显示为 `xiaoTian`。
+节点名称只显示协议名（Reality / Hysteria2 / TUIC / AnyTLS / Trojan / VMess / SS），不含服务器地址；分组为 `自动选择` + `节点选择`。
 
 ## 工藤小天的AI代充站
 

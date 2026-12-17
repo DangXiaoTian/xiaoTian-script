@@ -284,16 +284,22 @@ PROTOS = ["Reality", "Hysteria2", "TUIC", "AnyTLS", "Trojan", "VMess", "SS"]
 
 
 def node_names(E):
-    ip = E["XT_IP"]
-    return ["%s-%s" % (ip, p) for p in PROTOS]
+    # 节点名只用协议名，不带服务器地址
+    return list(PROTOS)
 
 
 RULES_DIR = "/var/www/xt/rules"
 RULE_NAMES = ["private.yaml", "direct.yaml", "cncidr.yaml"]
+RULE_SOURCES = {
+    "private.yaml": "private.txt",
+    "direct.yaml": "direct.txt",
+    "cncidr.yaml": "cncidr.txt",
+}
 RULE_MIRRORS = [
-    "https://github.com/Loyalsoldier/clash-rules/releases/download/release/",
-    "https://gh-proxy.com/https://github.com/Loyalsoldier/clash-rules/releases/download/release/",
-    "https://ghfast.top/https://github.com/Loyalsoldier/clash-rules/releases/download/release/",
+    "https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/",
+    "https://cdn.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/",
+    "https://ghproxy.net/https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/",
 ]
 
 # 这些域名必须走代理（放在国内直连之前，避免被 direct 列表抢走）
@@ -356,10 +362,11 @@ def ensure_rules(force=False):
             continue
         got = False
         tmp = dest + ".tmp"
+        src = RULE_SOURCES.get(name, name)
         for mirror in RULE_MIRRORS:
             try:
                 r = subprocess.run(
-                    ["curl", "-fsSL", "--connect-timeout", "8", "--max-time", "90", "-o", tmp, mirror + name],
+                    ["curl", "-fsSL", "--connect-timeout", "8", "--max-time", "90", "-o", tmp, mirror + src],
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             except OSError:
                 break
@@ -792,45 +799,45 @@ def build_yaml(E, sel_names, legacy=False):
 
 def build_txt(E, basic=False):
     # basic=True：只保留 Xray / v2rayNG / 旧客户端认得的协议（VLESS-Reality / VMess / Trojan / SS）
-    keep_suffix = ("-Reality", "-VMess", "-Trojan", "-SS")
-    lines = [u for n, u in node_uris(E) if (not basic or n.endswith(keep_suffix))]
+    keep = ("Reality", "VMess", "Trojan", "SS")
+    lines = [u for n, u in node_uris(E) if (not basic or n in keep)]
     return base64.b64encode(("\n".join(lines) + "\n").encode()).decode() + "\n"
 
 
 def sb_node(E, name):
     ip = E["XT_IP"]
-    if name.endswith("-Reality"):
+    if name == "Reality":
         return {"type": "vless", "tag": name, "server": ip, "server_port": int(E["P_VLESS"]),
                 "uuid": E["UUID"], "flow": "xtls-rprx-vision",
                 "tls": {"enabled": True, "server_name": RSNI,
                         "utls": {"enabled": True, "fingerprint": "chrome"},
                         "reality": {"enabled": True, "public_key": E["REALITY_PUB"],
                                     "short_id": E["SHORT_ID"]}}}
-    if name.endswith("-Hysteria2"):
+    if name == "Hysteria2":
         return {"type": "hysteria2", "tag": name, "server": ip, "server_port": int(E["P_HY2"]),
                 "password": E["PASS_HY2"], "obfs": {"type": "salamander", "password": E["OBFS_HY2"]},
                 "tls": {"enabled": True, "server_name": SNI, "insecure": True, "alpn": ["h3"]}}
-    if name.endswith("-TUIC"):
+    if name == "TUIC":
         return {"type": "tuic", "tag": name, "server": ip, "server_port": int(E["P_TUIC"]),
                 "uuid": E["UUID_TUIC"], "password": E["PASS_TUIC"],
                 "congestion_control": "bbr", "udp_relay_mode": "native",
                 "tls": {"enabled": True, "server_name": SNI, "insecure": True, "alpn": ["h3"]}}
-    if name.endswith("-AnyTLS"):
+    if name == "AnyTLS":
         return {"type": "anytls", "tag": name, "server": ip, "server_port": int(E["P_ANYTLS"]),
                 "password": E["PASS_ANYTLS"],
                 "tls": {"enabled": True, "server_name": SNI, "insecure": True,
                         "utls": {"enabled": True, "fingerprint": "chrome"}}}
-    if name.endswith("-Trojan"):
+    if name == "Trojan":
         return {"type": "trojan", "tag": name, "server": ip, "server_port": int(E["P_TROJAN"]),
                 "password": E["PASS_TROJAN"],
                 "tls": {"enabled": True, "server_name": SNI, "insecure": True,
                         "utls": {"enabled": True, "fingerprint": "chrome"}}}
-    if name.endswith("-VMess"):
+    if name == "VMess":
         return {"type": "vmess", "tag": name, "server": ip, "server_port": int(E["P_VMESS"]),
                 "uuid": E["UUID_VMESS"], "security": "auto", "alter_id": 0,
                 "transport": {"type": "ws", "path": E["WS_PATH"], "headers": {"Host": SNI}},
                 "tls": {"enabled": True, "server_name": SNI, "insecure": True}}
-    if name.endswith("-SS"):
+    if name == "SS":
         return {"type": "shadowsocks", "tag": name, "server": ip, "server_port": int(E["P_SS"]),
                 "method": "2022-blake3-aes-128-gcm", "password": E["PASS_SS"]}
     raise KeyError(name)
@@ -865,7 +872,6 @@ def w(path, content, mode=0o644):
 def write_nginx(E):
     tok = E["XT_TOKEN"]
     port = E["XT_SUB_PORT"]
-    ip = E["XT_IP"]
     conf = """# 工藤小天脚本 · 订阅分发（mtime: %s）
 map $http_user_agent $xt_ua_file {
     default "%s.yaml";
@@ -882,7 +888,7 @@ server {
     access_log off;
     location = /sub/%s {
         add_header Cache-Control "no-store" always;
-        add_header Content-Disposition 'attachment; filename="%s"' always;
+        add_header Content-Disposition 'attachment; filename="xiaoTian"' always;
         add_header profile-update-interval "24" always;
         rewrite ^ /sub/$xt_ua_file last;
     }
@@ -891,7 +897,7 @@ server {
         autoindex off;
         default_type text/plain;
         add_header Cache-Control "no-store" always;
-        add_header Content-Disposition 'attachment; filename="%s"' always;
+        add_header Content-Disposition 'attachment; filename="xiaoTian"' always;
         add_header profile-update-interval "24" always;
     }
     location /rules/ {
@@ -905,7 +911,7 @@ server {
         return 200 "xiaoTian Proxy Suite\\n";
     }
 }
-""" % (tok, tok, tok, tok, tok, tok, tok, port, port, tok, ip, ip)
+""" % (tok, tok, tok, tok, tok, tok, tok, port, port, tok)
     w(NGINX_CONF, conf)
 
 
