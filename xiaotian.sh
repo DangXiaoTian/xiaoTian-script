@@ -274,6 +274,95 @@ NAMES = ["xiaoTian-Reality", "xiaoTian-Hysteria2", "xiaoTian-TUIC", "xiaoTian-An
 LEGACY = ["xiaoTian-Trojan", "xiaoTian-VMess"]
 
 
+RULES_DIR = "/var/www/xt/rules"
+RULE_NAMES = ["private.yaml", "direct.yaml", "cncidr.yaml"]
+RULE_MIRRORS = [
+    "https://github.com/Loyalsoldier/clash-rules/releases/download/release/",
+    "https://gh-proxy.com/https://github.com/Loyalsoldier/clash-rules/releases/download/release/",
+    "https://ghfast.top/https://github.com/Loyalsoldier/clash-rules/releases/download/release/",
+]
+
+# 这些域名必须走代理（放在国内直连之前，避免被 direct 列表抢走）
+AI_DOMAINS = [
+    "claude.ai", "claude.com", "anthropic.com", "claudeusercontent.com",
+    "openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com", "openaiapi.com",
+    "auth0.openai.com", "sora.com", "perplexity.ai", "poe.com",
+    "gemini.google.com", "aistudio.google.com", "generativelanguage.googleapis.com",
+    "makersuite.google.com", "bard.google.com", "deepmind.com", "deepmind.google",
+    "notebooklm.google.com", "labs.google", "ai.google.dev",
+    "grok.com", "x.ai", "copilot.microsoft.com", "cursor.sh", "cursor.com",
+    "midjourney.com", "suno.com", "suno.ai", "elevenlabs.io", "runwayml.com",
+    "openrouter.ai", "huggingface.co", "meta.ai", "pi.ai", "character.ai",
+    "mistral.ai", "cohere.com", "cerebras.ai", "together.ai", "groq.com",
+    "leonardo.ai", "ideogram.ai", "klingai.com", "hailuoai.video", "vidu.com",
+]
+STREAM_DOMAINS = [
+    "netflix.com", "netflix.net", "nflxext.com", "nflximg.com", "nflximg.net",
+    "nflxso.net", "nflxvideo.net", "nflxsearch.net", "fast.com",
+    "disneyplus.com", "disney-plus.net", "disneystreaming.com", "dssott.com", "bamgrid.com",
+    "hulu.com", "hbomax.com", "max.com", "hbo.com", "primevideo.com", "amazonvideo.com",
+    "aiv-cdn.net", "aiv-delivery.net", "spotify.com", "scdn.co", "spotifycdn.com",
+    "youtube.com", "googlevideo.com", "ytimg.com", "youtu.be", "yt3.ggpht.com",
+    "tiktok.com", "tiktokv.com", "tiktokcdn.com", "tiktokcdn-us.com", "musical.ly",
+    "twitch.tv", "ttvnw.net", "jtvnw.net", "crunchyroll.com", "viki.com", "viu.com",
+    "peacocktv.com", "paramountplus.com", "starplus.com", "hotstar.com",
+    "dazn.com", "dazn-api.com", "soundcloud.com", "deezer.com",
+]
+ADS_DOMAINS = [
+    "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+    "google-analytics.com", "googletagmanager.com", "adservice.google.com",
+    "adnxs.com", "adsrvr.org", "taboola.com", "outbrain.com", "criteo.com", "criteo.net",
+    "adcolony.com", "applovin.com", "unityads.unity3d.com", "amplitude.com", "mixpanel.com",
+    "adjust.com", "appsflyer.com", "flurry.com", "umeng.com", "cnzz.com", "51.la",
+    "pos.baidu.com", "cpro.baidu.com", "eclick.baidu.com", "gdt.qq.com", "e.qq.com",
+    "adsmind.gdtimg.com", "tanx.com", "mmstat.com", "log.mmstat.com",
+    "beacon.qq.com", "sdk.e.qq.com", "pangolin-sdk-toutiao.com", "ad.oceanengine.com",
+]
+CN_DIRECT_EMBED = [
+    "gov.cn", "gov.hk", "gov.mo", "mil.cn", "81.cn", "icbc.com.cn", "95588.com",
+    "ccb.com", "abchina.com", "bankofchina.com", "boc.cn", "bankcomm.com", "cmbchina.com",
+    "psbc.com", "spdb.com.cn", "citicbank.com", "cebbank.com", "cmbc.com.cn", "hxb.com.cn",
+    "cib.com.cn", "pingan.com", "unionpay.com", "95516.com", "alipay.com", "tenpay.com",
+    "sse.com.cn", "szse.cn", "10086.cn", "10010.com", "189.cn", "95598.cn", "12306.cn",
+    "edu.cn", "chsi.com.cn", "cnki.net", "cn", "qq.com", "tencent.com", "baidu.com",
+    "bdstatic.com", "taobao.com", "tmall.com", "alicdn.com", "aliyun.com", "jd.com",
+    "bilibili.com", "hdslb.com", "weibo.com", "zhihu.com", "douyin.com", "meituan.com",
+    "pinduoduo.com", "163.com", "mi.com", "huawei.com", "csdn.net", "weixin.qq.com",
+    "qpic.cn", "qlogo.cn", "gtimg.cn", "myqcloud.com", "iqiyi.com", "youku.com", "163yun.com",
+]
+
+
+def ensure_rules(force=False):
+    """下载国内直连 / 私网 / CN CIDR 规则集到 RULES_DIR（失败保留旧文件）。"""
+    os.makedirs(RULES_DIR, exist_ok=True)
+    ok = True
+    for name in RULE_NAMES:
+        dest = os.path.join(RULES_DIR, name)
+        if (not force) and os.path.isfile(dest) and os.path.getsize(dest) > 2000:
+            continue
+        got = False
+        tmp = dest + ".tmp"
+        for mirror in RULE_MIRRORS:
+            try:
+                r = subprocess.run(
+                    ["curl", "-fsSL", "--connect-timeout", "8", "--max-time", "90", "-o", tmp, mirror + name],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                break
+            if r.returncode == 0 and os.path.isfile(tmp) and os.path.getsize(tmp) > 2000:
+                os.replace(tmp, dest)
+                got = True
+                break
+        try:
+            if os.path.isfile(dest + ".tmp"):
+                os.remove(dest + ".tmp")
+        except OSError:
+            pass
+        if not got:
+            ok = False
+    return ok
+
+
 def load_env(p=ENV_FILE):
     d = {}
     with open(p, "r", encoding="utf-8") as f:
@@ -540,7 +629,15 @@ def yaml_nodes(E):
     return parts
 
 
+def _rule_lines(domains, target, indent="  - "):
+    return ["%sDOMAIN-SUFFIX,%s,%s" % (indent, d, target) for d in domains]
+
+
 def build_yaml(E, node_names, legacy=False):
+    ip = E["XT_IP"]
+    port = E["XT_SUB_PORT"]
+    use_rules = (not legacy) and all(os.path.isfile(os.path.join(RULES_DIR, n)) for n in RULE_NAMES)
+    names = list(node_names)
     out = []
     out.append("# 工藤小天脚本 · xiaoTian Proxy Suite · mihomo / Clash 订阅")
     out.append("# 由 xiaotian 自动生成，请勿手工修改")
@@ -552,37 +649,157 @@ def build_yaml(E, node_names, legacy=False):
     if not legacy:
         out.append("unified-delay: true")
         out.append("tcp-concurrent: true")
-    out.append("")
+        out.append("profile:")
+        out.append("  store-selected: true")
+        out.append("  store-fake-ip: true")
+        out.append("")
+        out.append("sniffer:")
+        out.append("  enable: true")
+        out.append("  force-dns-mapping: true")
+        out.append("  parse-pure-ip: true")
+        out.append("  override-destination: false")
+        out.append("  sniff:")
+        out.append("    TLS:")
+        out.append("      ports: [443, 8443]")
+        out.append("    HTTP:")
+        out.append("      ports: [80, 8080-8880]")
+        out.append("      override-destination: true")
+        out.append("    QUIC:")
+        out.append("      ports: [443, 8443]")
+        out.append("")
+        out.append("dns:")
+        out.append("  enable: true")
+        out.append("  ipv6: false")
+        out.append("  enhanced-mode: fake-ip")
+        out.append("  fake-ip-range: 198.18.0.1/16")
+        out.append("  fake-ip-filter:")
+        out.append('    - "*.lan"')
+        out.append('    - "*.local"')
+        out.append('    - "localhost.ptlogin2.qq.com"')
+        out.append('    - "+.msftconnecttest.com"')
+        out.append('    - "+.msftncsi.com"')
+        out.append("  default-nameserver:")
+        out.append("    - 223.5.5.5")
+        out.append("    - 119.29.29.29")
+        out.append("  nameserver:")
+        out.append("    - https://dns.alidns.com/dns-query")
+        out.append("    - https://doh.pub/dns-query")
+        out.append("    - 223.5.5.5")
+        out.append("    - 119.29.29.29")
+        out.append("  fallback:")
+        out.append("    - https://1.1.1.1/dns-query")
+        out.append("    - https://8.8.8.8/dns-query")
+        out.append("    - tls://8.8.4.4")
+        out.append("  fallback-filter:")
+        out.append("    geoip: true")
+        out.append("    geoip-code: CN")
+        out.append("    ipcidr:")
+        out.append("      - 240.0.0.0/4")
+        out.append("      - 127.0.0.1/32")
+        out.append("  proxy-server-nameserver:")
+        out.append("    - https://223.5.5.5/dns-query")
+        out.append("    - 223.5.5.5")
+        out.append("")
     out.append("proxies:")
     all_parts = yaml_nodes(E)
     for n, p in zip(NAMES, all_parts):
-        if n in node_names:
+        if n in names:
             out.append(p.rstrip("\n"))
     out.append("")
     out.append("proxy-groups:")
+    modern_groups = (not legacy)
     out.append('  - name: "🚀 节点选择"')
     out.append("    type: select")
     out.append("    proxies:")
     out.append('      - "♻️ 自动选择"')
-    for n in node_names:
+    for n in names:
         out.append('      - "%s"' % n)
+    out.append("      - DIRECT")
     out.append('  - name: "♻️ 自动选择"')
     out.append("    type: url-test")
     out.append('    url: "https://www.gstatic.com/generate_204"')
     out.append("    interval: 300")
     out.append("    tolerance: 50")
     out.append("    proxies:")
-    for n in node_names:
+    for n in names:
         out.append('      - "%s"' % n)
+    if modern_groups:
+        out.append('  - name: "🤖 AI服务"')
+        out.append("    type: select")
+        out.append("    proxies:")
+        out.append('      - "🚀 节点选择"')
+        out.append('      - "♻️ 自动选择"')
+        for want in ("Reality", "Hysteria2", "TUIC", "AnyTLS"):
+            for n in names:
+                if want in n:
+                    out.append('      - "%s"' % n)
+        out.append("      - DIRECT")
+        out.append('  - name: "🎬 流媒体"')
+        out.append("    type: select")
+        out.append("    proxies:")
+        out.append('      - "🚀 节点选择"')
+        out.append('      - "♻️ 自动选择"')
+        for want in ("Hysteria2", "Reality", "TUIC"):
+            for n in names:
+                if want in n:
+                    out.append('      - "%s"' % n)
+        out.append("      - DIRECT")
+        out.append('  - name: "🛑 广告拦截"')
+        out.append("    type: select")
+        out.append("    proxies:")
+        out.append("      - REJECT")
+        out.append("      - DIRECT")
     out.append("")
+    if use_rules:
+        out.append("rule-providers:")
+        out.append("  private:")
+        out.append("    type: http")
+        out.append("    behavior: domain")
+        out.append("    format: yaml")
+        out.append('    url: "http://%s:%s/rules/private.yaml"' % (ip, port))
+        out.append("    path: ./xt-private.yaml")
+        out.append("    interval: 86400")
+        out.append("  direct:")
+        out.append("    type: http")
+        out.append("    behavior: domain")
+        out.append("    format: yaml")
+        out.append('    url: "http://%s:%s/rules/direct.yaml"' % (ip, port))
+        out.append("    path: ./xt-direct.yaml")
+        out.append("    interval: 86400")
+        out.append("  cncidr:")
+        out.append("    type: http")
+        out.append("    behavior: ipcidr")
+        out.append("    format: yaml")
+        out.append('    url: "http://%s:%s/rules/cncidr.yaml"' % (ip, port))
+        out.append("    path: ./xt-cncidr.yaml")
+        out.append("    interval: 86400")
+        out.append("")
     out.append("rules:")
+    if modern_groups:
+        out += _rule_lines(AI_DOMAINS, "🤖 AI服务")
+        out += _rule_lines(STREAM_DOMAINS, "🎬 流媒体")
+        out += _rule_lines(ADS_DOMAINS, "🛑 广告拦截")
+    else:
+        out += _rule_lines(AI_DOMAINS, "🚀 节点选择")
+        out += _rule_lines(STREAM_DOMAINS, "🚀 节点选择")
+        out += _rule_lines(ADS_DOMAINS, "REJECT")
     out.append("  - DOMAIN-SUFFIX,local,DIRECT")
-    out.append("  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve")
-    out.append("  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve")
-    out.append("  - IP-CIDR,172.16.0.0/12,DIRECT,no-resolve")
-    out.append("  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve")
-    out.append("  - IP-CIDR,169.254.0.0/16,DIRECT,no-resolve")
+    out.append("  - DOMAIN-SUFFIX,lan,DIRECT")
+    if use_rules:
+        out.append("  - RULE-SET,private,DIRECT")
+    for cidr in ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
+                 "169.254.0.0/16", "100.64.0.0/10"):
+        out.append("  - IP-CIDR,%s,DIRECT,no-resolve" % cidr)
     out.append("  - IP-CIDR6,::1/128,DIRECT,no-resolve")
+    out.append("  - IP-CIDR6,fc00::/7,DIRECT,no-resolve")
+    out.append("  - IP-CIDR6,fe80::/10,DIRECT,no-resolve")
+    out.append("  - IP-CIDR,%s/32,DIRECT,no-resolve" % ip)
+    if use_rules:
+        out.append("  - RULE-SET,direct,DIRECT")
+        out.append("  - RULE-SET,cncidr,DIRECT,no-resolve")
+    else:
+        out += _rule_lines(CN_DIRECT_EMBED, "DIRECT")
+    out.append("  - GEOIP,CN,DIRECT,no-resolve")
     out.append("  - MATCH,🚀 节点选择")
     out.append("")
     return "\n".join(out)
@@ -686,6 +903,12 @@ server {
         default_type text/plain;
         add_header Cache-Control "no-store";
     }
+    location /rules/ {
+        alias /var/www/xt/rules/;
+        autoindex off;
+        default_type text/yaml;
+        add_header Cache-Control "public, max-age=3600";
+    }
     location = / {
         default_type text/plain;
         return 200 "xiaoTian Proxy Suite\\n";
@@ -705,6 +928,7 @@ def make_qr_png(path, text):
 
 def cmd_subs(_a):
     E = load_env()
+    ensure_rules()
     tok = E["XT_TOKEN"]
     nodes = node_uris(E)
     w(os.path.join(SUB_DIR, tok + ".yaml"), build_yaml(E, NAMES))
